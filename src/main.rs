@@ -224,3 +224,36 @@ fn main()->eframe::Result<()>{
 #[cfg(test)] mod tests{use super::*;#[test]fn svg(){let d=tempfile::tempdir().unwrap();let p=d.path().join("test.svg");fs::write(&p,r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="25" fill="red"/></svg>"#).unwrap();let i=render(&p).unwrap();assert_eq!(i.size,[400,400]);assert!(i.pixels.iter().any(|x|x.a()==0));}#[test]fn eps(){if std::env::var_os("VECTORVIEW_TEST_GS").is_none(){return}let d=tempfile::tempdir().unwrap();let p=d.path().join("test.eps");fs::write(&p,b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\n1 0 0 setrgbcolor 10 10 50 50 rectfill showpage\n").unwrap();assert!(render(&p).is_ok());}}
 
 #[cfg(test)] mod export_tests{use super::*;#[test]fn formats(){let d=tempfile::tempdir().unwrap();let src=d.path().join("source.svg");fs::write(&src,r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="10" y="10" width="40" height="20" fill="red"/></svg>"#).unwrap();for format in ExportFormat::ALL{let opt=ExportSettings{format,width:240,height:120,ratio:2.,quality:90,background:0};let dest=d.path().join(format!("result.{}",format.ext()));export_file(&src,&dest,&opt).unwrap();let im=image::open(dest).unwrap().to_rgba8();assert_eq!(im.dimensions(),(240,120));assert_eq!(im.get_pixel(0,0)[3],if format.alpha(){0}else{255});}}}
+
+#[cfg(test)]
+mod portable_pdf_test {
+ use super::*;
+ #[test]
+ fn pdf_compatible_ai_and_eps_export() {
+  if std::env::var_os("VECTORVIEW_TEST_GS").is_none(){return}
+  let d=tempfile::tempdir().unwrap();
+  let src=d.path().join("test.ai");
+  let mut pdf=b"%PDF-1.4\n".to_vec();
+  let stream="0 0 1 rg 15 15 70 40 re f\n";
+  let objects=vec![
+   "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+   "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 80] /Resources << >> /Contents 4 0 R >>".to_string(),
+   format!("<< /Length {} >>\nstream\n{}endstream",stream.len(),stream)
+  ];
+  let mut offsets=vec![];
+  for (i,obj) in objects.iter().enumerate(){offsets.push(pdf.len());pdf.extend(format!("{} 0 obj\n{}\nendobj\n",i+1,obj).as_bytes());}
+  let xref=pdf.len();pdf.extend(b"xref\n0 5\n0000000000 65535 f \n");
+  for offset in offsets{pdf.extend(format!("{offset:010} 00000 n \n").as_bytes());}
+  pdf.extend(format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+  fs::write(&src,&pdf).unwrap();
+  assert!(render(&src).is_ok());
+  let opt=ExportSettings{format:ExportFormat::Png,width:500,height:400,ratio:1.25,quality:95,background:0};
+  let dst=d.path().join("ai.png");
+  export_file(&src,&dst,&opt).unwrap();
+  assert_eq!(image::open(&dst).unwrap().to_rgba8().dimensions(),(500,400));
+  let eps=d.path().join("test.eps");
+  fs::write(&eps,b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 80\n0 0 1 setrgbcolor 15 15 70 40 rectfill showpage\n").unwrap();
+  export_file(&eps,&d.path().join("eps.png"),&opt).unwrap();
+ }
+}

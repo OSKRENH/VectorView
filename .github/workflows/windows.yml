@@ -17,6 +17,13 @@ jobs:
         run: ./build.ps1
       - uses: actions/upload-artifact@v5
         with:
-          name: VectorView-0.2-Windows-x64
+          name: VectorView-0.2-Windows-x64-slim
           path: dist/VectorView/
+          compression-level: 9
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        with:
+          name: VectorView-0.2-Compact-7z
+          path: dist/VectorView-0.2-Compact.7z
+          compression-level: 0
           if-no-files-found: error

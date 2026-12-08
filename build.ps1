@@ -16,7 +16,24 @@ $gs = Get-ChildItem gs-extracted -Recurse -Filter gswin64c.exe | Select-Object -
 if (!$gs) {throw 'Ghostscript missing'}
 $root = if ($gs.Directory.Name -eq 'bin') { $gs.Directory.Parent.FullName } else { throw 'Unexpected layout' }
 New-Item -ItemType Directory -Force dist/VectorView/ghostscript | Out-Null
-Get-ChildItem $root -Force | Where-Object { $_.Name -notmatch '^\$|^uninst' } | Copy-Item -Destination dist/VectorView/ghostscript -Recurse -Force
+# Record original distribution size and copy only runtime assets.
+Get-ChildItem $root -Force | ForEach-Object {
+  $bytes = if ($_.PSIsContainer) { (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum } else { $_.Length }
+  Write-Host ("Ghostscript input {0}: {1:N2} MiB" -f $_.Name, ($bytes / 1MB))
+}
+$dest = 'dist/VectorView/ghostscript'
+New-Item -ItemType Directory -Force "$dest/bin" | Out-Null
+Get-ChildItem "$root/bin" -File | Where-Object { $_.Name -eq 'gswin64c.exe' -or $_.Extension -eq '.dll' } | Copy-Item -Destination "$dest/bin" -Force
+foreach ($name in @('Resource','lib','fonts','iccprofiles')) {
+  $path = Join-Path $root $name
+  if (Test-Path $path) { Copy-Item $path -Destination $dest -Recurse -Force }
+}
+Get-ChildItem $root -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|README|CREDITS|COPYRIGHT|AGPL|LICENSES)' } | Copy-Item -Destination $dest -Force
+# Some Ghostscript installers place the license in doc rather than the root.
+if (Test-Path "$root/doc") {
+  Get-ChildItem "$root/doc" -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|CREDITS|COPYRIGHT|AGPL)' } | ForEach-Object { Copy-Item $_.FullName -Destination $dest -Force }
+}
+
 $env:VECTORVIEW_TEST_GS = (Resolve-Path dist/VectorView/ghostscript/bin/gswin64c.exe).Path
 & $env:VECTORVIEW_TEST_GS --version
 if ($LASTEXITCODE) {throw 'Ghostscript failed'}
@@ -29,3 +46,16 @@ New-Item -ItemType Directory -Force dist/VectorView/source | Out-Null
 Copy-Item Cargo.toml,Cargo.lock,src,build.ps1,README.txt -Destination dist/VectorView/source -Recurse -Force
 Copy-Item README.txt dist/VectorView/
 "Ghostscript source: $($release.html_url)" | Set-Content dist/VectorView/Ghostscript-source.txt
+
+Write-Host '=== Portable distribution size ==='
+Get-ChildItem dist/VectorView -Force | ForEach-Object {
+  $bytes = if ($_.PSIsContainer) { (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum } else { $_.Length }
+  Write-Host ("Package {0}: {1:N2} MiB" -f $_.Name, ($bytes / 1MB))
+}
+Push-Location dist
+try {
+  & $seven a -t7z -mx=9 -m0=lzma2 -ms=on VectorView-0.2-Compact.7z VectorView
+  if ($LASTEXITCODE) {throw 'Compact archive failed'}
+  & $seven t VectorView-0.2-Compact.7z
+  if ($LASTEXITCODE) {throw 'Compact archive verification failed'}
+} finally { Pop-Location }
