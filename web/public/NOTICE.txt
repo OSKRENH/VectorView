@@ -1,0 +1,2 @@
+VectorView web app: AGPL-3.0-or-later. Source: https://github.com/OSKRENH/VectorView
+Ghostscript WebAssembly distribution: https://www.npmjs.com/package/@wasm-zoo/ghostscript ; build sources: https://github.com/ttomohisa/wasm-zoo ; Ghostscript AGPL-3.0-or-later: https://www.ghostscript.com/releases/gsdnld.html
