@@ -3,7 +3,9 @@ $ProgressPreference = 'SilentlyContinue'
 rustup default stable-x86_64-pc-windows-msvc
 if ($LASTEXITCODE) {throw 'Rust setup failed'}
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-$release = Invoke-RestMethod 'https://api.github.com/repos/ArtifexSoftware/ghostpdl-downloads/releases/latest'
+$headers = @{'User-Agent'='VectorView-CI'; 'Accept'='application/vnd.github+json'}
+if ($env:GITHUB_TOKEN) {$headers['Authorization'] = "Bearer $env:GITHUB_TOKEN"}
+$release = Invoke-RestMethod 'https://api.github.com/repos/ArtifexSoftware/ghostpdl-downloads/releases/latest' -Headers $headers -MaximumRetryCount 3 -RetryIntervalSec 5
 $asset = $release.assets | Where-Object { $_.name -match '^gs\d+w64\.exe$' } | Select-Object -First 1
 if (!$asset) {throw 'Windows Ghostscript asset missing'}
 Invoke-WebRequest $asset.browser_download_url -OutFile gs.exe
