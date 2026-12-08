@@ -87,7 +87,7 @@ fn export_file(source:&Path,dest:&Path,opt:&ExportSettings)->Result<(),String>{
  let raw:Vec<u8>=preview.pixels.iter().flat_map(|p|p.to_srgba_unmultiplied()).collect();
  let mut rgba=image::RgbaImage::from_raw(preview.size[0] as u32,preview.size[1] as u32,raw).ok_or("Ошибка изображения")?;
  if rgba.dimensions()!=(w,h){rgba=image::imageops::resize(&rgba,w,h,image::imageops::FilterType::Lanczos3);}
- let bg=if opt.background==2{[24,24,24]}else{[255,255,255]};
+ let bg:[u8;3]=if opt.background==2{[24,24,24]}else{[255,255,255]};
  if !opt.format.alpha()||opt.background!=0{for p in rgba.pixels_mut(){let a=u32::from(p.0[3]);for i in 0..3{p.0[i]=((u32::from(p.0[i])*a+u32::from(bg[i])*(255-a)+127)/255) as u8;}p.0[3]=255;}}
  let mut out=tempfile::NamedTempFile::new_in(dest.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new("."))).map_err(|e|e.to_string())?;
  if opt.format==ExportFormat::Jpeg{let rgb=image::DynamicImage::ImageRgba8(rgba).into_rgb8();image::codecs::jpeg::JpegEncoder::new_with_quality(out.as_file_mut(),opt.quality).encode_image(&rgb).map_err(|e|e.to_string())?;}
